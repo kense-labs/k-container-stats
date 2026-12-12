@@ -7,3 +7,11 @@
 - cpu_delta(before, after, out) 计算同一容器两次采样间的时间和累积 CPU 纳秒差。回退时设置 reset，不做无符号下溢。
 
 返回 0 表示成功。stats_diagnostic 解释非零结果。1 为格式错误，2 为身份错误，3 为时间错误，4 为计数器缺失，5 为尺寸错误，6 为运行时调用失败，7 为回复集合不匹配。失败保留原输出。未覆盖 PSI、IO、Windows 和流式 RPC。
+
+## Linux Pod 聚合统计
+
+fetch_sandbox(socket, sandbox, ids, ms, out, rows, list) 默认调用 PodSandboxStats。可选的末参数 list 为 true 时使用带完整沙箱 ID 过滤器的 ListPodSandboxStats。read_sandbox(raw, expected, ids, out, rows) 对同一格式的单项回复离线解码。两种请求均要求恰好一个匹配的沙箱及完整的容器 ID 集合。空列表返回 7，运行时调用失败返回 6，原有聚合值和明细均保留。
+
+Sandbox 的 cpu、memory 和 process 按 CRI 字段号访问，process.values[2] 表示进程数。network.time 为网络统计时间，primary 为默认接口，links 的前 count 项为接口列表，最多 32 项。接口名称为 1–63 个受支持的 ASCII ID 字符。同名默认接口与列表条目的四个收发计数器必须一致，不应将默认接口重复计入总流量。缺失的指标组时间为 0，计数器 present 为 false。
+
+每次调用只查询一个沙箱。containerd 需要 Linux 沙箱配置指定实际的父 cgroup 才能生成整组统计。未支持流式传输、任意多沙箱列表、PSI、IO 和 Windows。

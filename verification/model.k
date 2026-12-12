@@ -28,6 +28,7 @@ fn main() {
         law(k, want == 0, rc == 0, rc == want && post); k += 1;
     } } } } }
     lists();
+    sandbox_cases();
 }
 fn row(id: u8, time: u8, value: u8) -> u8[>..] {
     var data = str("\x0a\x0d\x0a\x03\x0a\x01"); data.push(id);
@@ -70,5 +71,67 @@ fn lists() {
         let ok = container_stats::read_stats(input, "a", out) == 0;
         let post = if ok { out.id[..] == "a" && out.writable.time == 0 && !out.writable.values[3].present && !out.writable.values[4].present } else { out.id[..] == "saved" };
         law(index, mask == 0, ok, post); index += 1;
+    }
+}
+// Independent one-byte length fixtures, all nested messages below 128 bytes.
+fn tagged(raw: u8[>..]&, tag: u8, msg: const u8[:]) {
+    assert(msg.len < 128); raw.push(tag); raw.push(msg.len as u8); raw.append(msg);
+}
+fn sandbox_cases() {
+    var index = 568;
+    for order in 2 { for mask in 256 {
+        var data = str("\x0a\x06\x08\x02\x12\x02\x08\x17\x12\x04\x08\x02\x12\0\x22\x06\x08\x02\x12\x02\x08\x01");
+        if (mask & 1) != 0 { data[3] = 0; }
+        if (mask & 2) != 0 { data.append("\x22\x02\x08\x01"); }
+        var a = str("\x0a\x03\x0a\x01a"); let b = "\x0a\x03\x0a\x01b";
+        if (mask & 4) != 0 { a[4] = 98; }
+        tagged(data, 42, a);
+        if (mask & 8) == 0 { tagged(data, 42, b); }
+        var pod = str("\x0a\x03\x0a\x01p");
+        if (mask & 16) != 0 { pod[4] = 113; }
+        tagged(pod, 18, data);
+        if (mask & 32) != 0 { pod.append("\x1a\0"); }
+        var raw = str(""); tagged(raw, 10, pod);
+        if (mask & 64) != 0 { tagged(raw, 10, pod); }
+        if (mask & 128) != 0 { raw.pop(); }
+        var ids = ["a", "b"]; if order == 1 { ids[0] = "b"; ids[1] = "a"; }
+        var result = container_stats::Sandbox { id: "old", .. };
+        var rows: container_stats::Sample[>..] = []; rows.push(container_stats::Sample { id: "prior", .. });
+        let ok = container_stats::read_sandbox(raw, "p", ids, result, rows) == 0;
+        var post = rows.len == 1 && rows[0].id[..] == "prior" && result.id[..] == "old" && result.process.time == 0;
+        if ok {
+            post = result.id[..] == "p" && rows.len == 2 && rows[0].id[..] == ids[0] && rows[1].id[..] == ids[1] && result.cpu.values[2].value == 23 && result.memory.values[2].present && result.memory.values[2].value == 0 && result.process.values[2].value == 1;
+        }
+        law(index, mask == 0, ok, post); index += 1;
+    } }
+    for mode in 3 { for mask in 64 {
+        var link = str("\x0a\x04eth0");
+        if mode == 1 { link.append("\x12\0"); }
+        if mode == 2 { link.append("\x12\x02\x08\x07"); }
+        link.append("\x1a\0\x22\x02\x08\x08\x2a\0");
+        var raw = str("\x08\x01"); tagged(raw, 18, link);
+        if (mask & 1) != 0 { link[link.len - 3] = 9; }
+        if (mask & 2) != 0 { link.append("\x1a\0"); }
+        if (mask & 4) != 0 { link[3] = 47; }
+        tagged(raw, 26, link);
+        if (mask & 8) != 0 { tagged(raw, 26, link); }
+        if (mask & 16) != 0 { raw.append("\x08\x02"); }
+        if (mask & 32) != 0 { raw.pop(); }
+        var network = container_stats::Network { time: 99, .. };
+        let ok = container_stats::decode_network(raw, network) == 0;
+        var post = network.time == 99 && network.count == 0;
+        if ok {
+            let item = network.primary;
+            post = network.time == 1 && network.count == 1 && item.name[..] == "eth0" && item.rx_bytes.present == (mode != 0) && item.rx_bytes.value == (if mode == 2 { 7 } else { 0 }) && item.tx_bytes.value == 8;
+        }
+        law(index, mask == 0, ok, post); index += 1;
+    } }
+    for count in 34 {
+        var raw = str("\x08\x01");
+        for j in count { var link = str(""); tagged(link, 10, str("v", j)); tagged(raw, 26, link); }
+        var network = container_stats::Network { time: 99, .. };
+        let ok = container_stats::decode_network(raw, network) == 0;
+        let post = if count <= 32 { network.time == 1 && network.count == count } else { network.time == 99 && network.count == 0 };
+        law(index, count <= 32, ok, post); index += 1;
     }
 }

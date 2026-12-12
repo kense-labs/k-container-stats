@@ -26,5 +26,24 @@ fn main() {
     assert(container_stats::fetch("", "a", 100, b) == 6 && b.cpu.time == 2);
     let empty: const u8[:][0] = [];
     assert(container_stats::read_list("", empty, list) == 0 && list.len == 0);
+    pod_checks();
     print("E2E OK");
+}
+
+fn pod_checks() {
+    let link = "\x0a\x04eth0\x12\x02\x08\x05\x1a\0\x22\x02\x08\x06\x2a\0";
+    var net = str("\x08\x03"); container_stats::field(net, 18, link); container_stats::field(net, 26, link);
+    var linux = str("\x0a\x04\x08\x02\x12\0\x12\x06\x08\x03\x12\x02\x08\x09");
+    container_stats::field(linux, 26, net);
+    linux.append("\x22\x06\x08\x04\x12\x02\x08\x01\x2a\x05\x0a\x03\x0a\x01a");
+    var pod = str("\x0a\x03\x0a\x01p"); container_stats::field(pod, 18, linux);
+    var raw = str(""); container_stats::field(raw, 10, pod);
+    var sample = container_stats::Sandbox { .. }; var rows: container_stats::Sample[>..] = [];
+    assert(container_stats::read_sandbox(raw, "p", ["a"], sample, rows) == 0);
+    assert(sample.cpu.time == 2 && sample.cpu.values[2].present && sample.memory.values[2].value == 9 && sample.process.time == 4);
+    assert(sample.network.primary.rx_bytes.value == 5 && sample.network.links[0].tx_bytes.value == 6);
+    for i in raw.len {
+        assert(container_stats::read_sandbox(raw[..i], "p", ["a"], sample, rows) != 0 && rows.len == 1 && rows[0].id[..] == "a" && sample.network.count == 1);
+    }
+    assert(container_stats::fetch_sandbox("", "p", ["a"], 100, sample, rows) == 6 && sample.id[..] == "p");
 }

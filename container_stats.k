@@ -149,3 +149,114 @@ fn fetch_pod(socket: const u8[:], sandbox: const u8[:], ids: const u8[:][:], ms:
     if rc != 0 || status != 0 { return 6; }
     return read_list(reply, ids, out);
 }
+
+struct Link {
+    name:     u8[..63] = "",
+    rx_bytes: Counter  = Counter { .. }, rx_errors: Counter = Counter { .. },
+    tx_bytes: Counter  = Counter { .. }, tx_errors: Counter = Counter { .. },
+}
+struct Network {
+    time:  i64 = 0, primary: Link = Link { .. },
+    count: i64 = 0, links: Link[32] = [Link { .. }; 32],
+}
+struct Sandbox {
+    id:      u8[..256] = "", cpu: Usage = Usage { .. }, memory: Usage = Usage { .. },
+    network: Network   = Network { .. }, process: Usage = Usage { .. },
+}
+fn decode_link(raw: const u8[:], out: Link&) -> bool {
+    var parts: stats_pb::Field[>..] = []; if !fields(raw, parts) { return false; }
+    var name:  u8[..63]             = ""; var values: Counter[6] = [Counter { .. }; 6];
+    for f in parts {
+        if f.number > 5 { continue; }
+        if f.wire != 2 { return false; }
+        let msg = raw[f.payload..f.stop];
+        if f.number == 1 {
+            if name.len != 0 || msg.len > 63 || !valid_id(msg) { return false; }
+            name = msg;
+        } else if values[f.number].present || !wrapper(msg, values[f.number]) { return false; }
+    }
+    if name.len == 0 { return false; }
+    out = Link { name, values[2], values[3], values[4], values[5] }; return true;
+}
+fn same_counter(a: Counter, b: Counter) -> bool { return a.present == b.present && a.value == b.value; }
+fn decode_network(raw: const u8[:], out: Network&) -> i64 {
+    var items: stats_pb::Field[>..] = []; if !fields(raw, items) { return 1; }
+    var next = Network { .. };
+    for f in items {
+        if f.number == 1 {
+            if f.wire != 0 || f.bits == 0 || f.bits > 9223372036854775807 || next.time != 0 { return 3; }
+            next.time = f.bits as i64;
+        } else if f.number == 2 {
+            if f.wire != 2 || next.primary.name.len != 0 || !decode_link(raw[f.payload..f.stop], next.primary) { return 1; }
+        } else if f.number == 3 {
+            if f.wire != 2 || next.count >= 32 { return 1; }
+            var item = Link { .. }; if !decode_link(raw[f.payload..f.stop], item) { return 1; }
+            for j in next.count { if next.links[j].name[..] == item.name[..] { return 1; } }
+            next.links[next.count] = item; next.count += 1;
+        }
+    }
+    if next.time == 0 { return 3; }
+    let a = next.primary;
+    for j in next.count {
+        let b = next.links[j];
+        if a.name[..] == b.name[..] && (!same_counter(a.rx_bytes, b.rx_bytes) || !same_counter(a.rx_errors, b.rx_errors) || !same_counter(a.tx_bytes, b.tx_bytes) || !same_counter(a.tx_errors, b.tx_errors)) { return 1; }
+    }
+    out = next; return 0;
+}
+fn read_sandbox(raw: const u8[:], expected: const u8[:], ids: const u8[:][:], out: Sandbox&, rows: Sample[>..]&) -> i64 {
+    if raw.len > 1048576 { return 5; }
+    if !valid_id(expected) || !expected_ids(ids) { return 2; }
+    var envelope: stats_pb::Field[>..] = []; if !fields(raw, envelope) { return 1; }
+    var pod = Sandbox { .. }; var child = str(""); var seen = false;
+    for top in envelope {
+        if top.number != 1 { continue; }
+        if top.wire != 2 || seen { return 1; } seen = true;
+        let body = raw[top.payload..top.stop];
+        var parts: stats_pb::Field[>..] = []; if !fields(body, parts) { return 1; }
+        var linux = false;
+        for f in parts {
+            if f.number > 3 { continue; }
+            if f.number == 3 || f.wire != 2 { return 1; }
+            let msg = body[f.payload..f.stop]; var items: stats_pb::Field[>..] = [];
+            if !fields(msg, items) { return 1; }
+            if f.number == 1 {
+                if pod.id.len != 0 { return 2; }
+                for attr in items {
+                    if attr.number != 1 { continue; }
+                    if attr.wire != 2 || pod.id.len != 0 || msg[attr.payload..attr.stop] != expected { return 2; }
+                    pod.id = expected;
+                }
+                if pod.id.len == 0 { return 2; }
+                continue;
+            }
+            if linux { return 1; } linux = true; var mask = 0;
+            for item in items {
+                if item.number > 5 { continue; }
+                if item.wire != 2 { return 1; }
+                let payload = msg[item.payload..item.stop];
+                if item.number == 5 { field(child, 10, payload); continue; }
+                let bit = 1 << item.number; if (mask & bit) != 0 { return 1; } mask |= bit;
+                var rc = 0;
+                if item.number == 1 { rc = usage(payload, 2, 3, pod.cpu); }
+                if item.number == 2 { rc = usage(payload, 2, 7, pod.memory); }
+                if item.number == 3 { rc = decode_network(payload, pod.network); }
+                if item.number == 4 { rc = usage(payload, 2, 2, pod.process); }
+                if rc != 0 { return rc; }
+            }
+        }
+        if !linux || pod.id.len == 0 { return 2; }
+    }
+    if !seen { return 7; }
+    let rc = read_list(child, ids, rows); if rc != 0 { return rc; }
+    out = pod; return 0;
+}
+fn fetch_sandbox(socket: const u8[:], sandbox: const u8[:], ids: const u8[:][:], ms: i64, out: Sandbox&, rows: Sample[>..]&, list: bool = false) -> i64 {
+    if !valid_id(sandbox) || !expected_ids(ids) { return 2; }
+    var request = str(""); field(request, 10, sandbox);
+    if list { let filter = str(request); request.clear(); field(request, 10, filter); }
+    let method = if list { "ListPodSandboxStats" } else { "PodSandboxStats" };
+    var reply = str(""); var status = -1;
+    let rc = stats_rpc::unix_unary(socket, str("/runtime.v1.RuntimeService/", method), request, 65530, ms, reply, status);
+    if rc != 0 || status != 0 { return 6; }
+    return read_sandbox(reply, sandbox, ids, out, rows);
+}
