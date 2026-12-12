@@ -1,0 +1,1 @@
+{"scope":"解码至多 1 MiB 的 CRI v1 ContainerStatsResponse，按容器 ID 检查 CPU、内存、可写层和交换区的独立时间戳及可选 UInt64Value 计数器。使用协议字段号作为数组索引。CPU 累积值回落报告重置，不构造负差值。未解析 PSI、IO、标签及 Windows 消息，不直接发起运行时 RPC。","domain":"三个采样时间、五种包装器、三个前态、两个身份与四个计数值。核对零与缺失、重复、损坏、时序和计数重置。另测文件重开、全部截断、四组计数及无符号 64 位上限。未在真实容器上对照统计。","mutant":["b.value < a.value","b.value <= a.value"]}

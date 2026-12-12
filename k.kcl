@@ -1,0 +1,10 @@
+package {
+    name = "container_stats"
+    version = "0.1.0"
+    license = "MIT"
+}
+dependencies {}
+dev_dependencies {}
+build { entry = "container_stats.k" output = "build" }
+test { directory = "tests" }
+verification { directory = "verification" }
