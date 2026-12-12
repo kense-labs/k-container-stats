@@ -1,1 +1,8 @@
-{"scope":"解码至多 1 MiB 的 CRI v1 ContainerStatsResponse，按容器 ID 检查 CPU、内存、可写层和交换区的独立时间戳及可选 UInt64Value 计数器。使用协议字段号作为数组索引。CPU 累积值回落报告重置，不构造负差值。未解析 PSI、IO、标签及 Windows 消息，不直接发起运行时 RPC。","domain":"三个采样时间、五种包装器、三个前态、两个身份与四个计数值。核对零与缺失、重复、损坏、时序和计数重置。另测文件重开、全部截断、四组计数及无符号 64 位上限。未在真实容器上对照统计。","mutant":["b.value < a.value","b.value <= a.value"]}
+{
+  "scope": "解码至多 1 MiB 的 CRI v1 ContainerStatsResponse，按容器 ID 检查 CPU、内存、可写层和交换区的独立时间戳及可选 UInt64Value 计数器。使用协议字段号作为数组索引。CPU 累积值回落报告重置，不构造负差值。未解析 PSI、IO、标签及 Windows 消息。 通过本地 Unix 套接字调用 ContainerStats 和按沙箱筛选的 ListContainerStats。按调用方指定的最多 64 个完整 ID 排序，拒绝重复或缺失。未填充的可写层快照标记为缺失。",
+  "domain": "三个采样时间、五种包装器、三个前态、两个身份与四个计数值。核对零与缺失、重复、损坏、时序和计数重置。另测文件重开、全部截断、四组计数及无符号 64 位上限。 另有 144 项列表顺序、身份、损坏和失败隔离及 64 项未缓存磁盘快照判定。未证明并发采样时刻一致或运行时正确性。",
+  "mutant": [
+    "slot < 0 || staged[slot].id.len != 0",
+    "slot < 0"
+  ]
+}
