@@ -1,19 +1,19 @@
 # 有限域契约验证
 
-- 实现提交 `d3898c19609a1f60d121f88eadee56e3c25b069f`，工具 `k v0.4.1-65-gaa152f5 (runtime ad0b647c1a57)`
-- [端到端程序](../tests/e2e.k) 通过。验证范围为解码至多 1 MiB 的 CRI v1 ContainerStatsResponse，按容器 ID 检查 CPU、内存、可写层和交换区的独立时间戳及可选 UInt64Value 计数器。使用协议字段号作为数组索引。CPU 累积值回落报告重置，不构造负差值。未解析 PSI、IO、标签及 Windows 消息。 通过本地 Unix 套接字调用 ContainerStats 和按沙箱筛选的 ListContainerStats。按调用方指定的最多 64 个完整 ID 排序，拒绝重复或缺失。未填充的可写层快照标记为缺失。 新增 Linux PodSandboxStats 与按沙箱 ID 筛选的 ListPodSandboxStats。解码整组 CPU、内存、进程数、默认网卡及至多 32 个接口，按预期 ID 发布容器明细。
-- [独立判据及枚举](model.k) 生成 1306 个观察值，期望为真的有 115 个，为假的有 1191 个。
-- 输入边界为三个采样时间、五种包装器、三个前态、两个身份与四个计数值。核对零与缺失、重复、损坏、时序和计数重置。另测文件重开、全部截断、四组计数及无符号 64 位上限。 另有 144 项列表顺序、身份、损坏和失败隔离及 64 项未缓存磁盘快照判定。未证明并发采样时刻一致或运行时正确性。 保留 568 项，新增 512 项沙箱和明细组合、192 项默认接口及同名统计一致性、34 项接口数量。未证明底层内核统计或运行时行为。
-- 契约文件 SHA-256 为 `e286493d63e4f4004962ad6d15cc9584b416da874f2601188d749cfed570c4dc`。
+- 实现提交 `aec747505bd6540c8961e1200c93d67cfb7237f4`，工具 `k v0.4.1-65-gaa152f5 (runtime ad0b647c1a57)`
+- [端到端程序](../tests/e2e.k) 通过。验证范围为解码 CRI v1 容器与 Pod 沙箱统计 protobuf 并计算 CPU 差值，并新增面向 google/cadvisor/lib 的 Linux cgroup v2 cpu.stat、memory.current/max/stat 与 pids 解析及内存压力百分比计算。
+- [独立判据及枚举](model.k) 生成 1370 个观察值，期望为真的有 125 个，为假的有 1245 个。
+- 输入边界为保留原 1306 项 CRI 容器与沙箱统计判据，新增 32 项 cgroup v2 cpu.stat 节流一致性判据及 32 项内存/进程数与压力百分比判据，共 1370 项。
+- 契约文件 SHA-256 为 `4bcce1b18372893caeb08219f07eb734409c936cd5ca991e05aee9f8d3a17263`。
 
 ## 结果
 
 ```text
-states: 2611 generated, 1306 distinct, 0 left on queue, depth 2
-actions (times enabled): Done=1305 Evaluate=1305
+states: 2739 generated, 1370 distinct, 0 left on queue, depth 2
+actions (times enabled): Done=1369 Evaluate=1369
 VERDICT: PASS
-states: 2613 generated, 1307 distinct, 0 left on queue, depth 2
-actions (times enabled): Done=1306 Evaluate=1306
+states: 2741 generated, 1371 distinct, 0 left on queue, depth 2
+actions (times enabled): Done=1370 Evaluate=1370
 VERDICT: PASS
 ```
 
@@ -21,7 +21,7 @@ TLC 穷举前 N−1 和全部 N 个观察值。每个编号由 K 测试程序的
 
 ## 反例
 
-在临时副本把 `if next.links[j].name[..] == item.name[..] { return 1; }` 改为 `if next.links[j].name.len == 0 { return 1; }` 后，第 1088 号观察值出现反例。预期 0，实际 1，后置条件 0。模型中反转 Observed 判断也触发 ContractHolds 违规。原始源码未被更改。
+在临时副本把 `    if !has_usage || tmp.nr_throttled > tmp.nr_periods { return false; }` 改为 `    if !has_usage { return false; }` 后，第 1326 号观察值出现反例。预期 0，实际 1，后置条件 0。模型中反转 Observed 判断也触发 ContractHolds 违规。原始源码未被更改。
 
 ## 复核
 
