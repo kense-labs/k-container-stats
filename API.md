@@ -15,3 +15,8 @@ fetch_sandbox(socket, sandbox, ids, ms, out, rows, list) 默认调用 PodSandbox
 Sandbox 的 cpu、memory 和 process 按 CRI 字段号访问，process.values[2] 表示进程数。network.time 为网络统计时间，primary 为默认接口，links 的前 count 项为接口列表，最多 32 项。接口名称为 1–63 个受支持的 ASCII ID 字符。同名默认接口与列表条目的四个收发计数器必须一致，不应将默认接口重复计入总流量。缺失的指标组时间为 0，计数器 present 为 false。
 
 每次调用只查询一个沙箱。containerd 需要 Linux 沙箱配置指定实际的父 cgroup 才能生成整组统计。未支持流式传输、任意多沙箱列表、PSI、IO 和 Windows。
+
+## Linux cgroup v2 与内存压力解析（github.com/google/cadvisor/lib）
+
+- `parse_cgroupv2_cpu_stat(text, out)`：解析 `cpu.stat` 键值行（`usage_usec`、`user_usec`、`system_usec`、`nr_periods`、`nr_throttled`、`throttled_usec`），拒绝重复键、非法整数以及 `nr_throttled > nr_periods` 的不一致采样。
+- `parse_cgroupv2_mem(current_txt, max_txt, stat_txt, out)`、`parse_cgroupv2_pids(current_txt, max_txt, out)`、`mem_pressure_pct(s)`：解析 `memory.current`/`memory.max`（含 `max` 无上限）/`memory.stat` 与 `pids.current`/`pids.max`，计算 0..100 内存压力百分比（无上限返回 `-1`）。
