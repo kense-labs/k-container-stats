@@ -27,6 +27,13 @@ fn main() {
     let empty: const u8[:][0] = [];
     assert(container_stats::read_list("", empty, list) == 0 && list.len == 0);
     pod_checks();
+    var cg = container_stats::CgroupV2Stats { .. };
+    assert(container_stats::parse_cgroupv2_cpu_stat("usage_usec 50000\nuser_usec 30000\nsystem_usec 20000\nnr_periods 100\nnr_throttled 5\nthrottled_usec 4000\n", cg));
+    assert(cg.usage_usec == 50000 && cg.nr_throttled == 5);
+    assert(!container_stats::parse_cgroupv2_cpu_stat("usage_usec 10\nnr_periods 5\nnr_throttled 6\n", cg));
+    assert(container_stats::parse_cgroupv2_mem("750\n", "1000\n", "anon 500\nfile 250\n", cg));
+    assert(container_stats::mem_pressure_pct(cg) == 75 && cg.mem_anon == 500);
+    assert(container_stats::parse_cgroupv2_pids("12\n", "max\n", cg) && cg.pids_unlimited && cg.pids_current == 12);
     print("E2E OK");
 }
 

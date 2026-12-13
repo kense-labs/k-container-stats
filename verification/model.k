@@ -29,6 +29,7 @@ fn main() {
     } } } } }
     lists();
     sandbox_cases();
+    cgroupv2_cases();
 }
 fn row(id: u8, time: u8, value: u8) -> u8[>..] {
     var data = str("\x0a\x0d\x0a\x03\x0a\x01"); data.push(id);
@@ -133,5 +134,52 @@ fn sandbox_cases() {
         let ok = container_stats::decode_network(raw, network) == 0;
         let post = if count <= 32 { network.time == 1 && network.count == count } else { network.time == 99 && network.count == 0 };
         law(index, count <= 32, ok, post); index += 1;
+    }
+}
+
+fn cgroupv2_cases() {
+    var index = 1306;
+    // 1306..1337 (32): cpu.stat parser (missing usage, duplicate key, throttled > periods, bad int)
+    for has_u in 2 {
+        for dup in 2 {
+            for over_t in 2 {
+                for bad_num in 2 {
+                    for extra in 2 {
+                        var txt = str("");
+                        if has_u == 1 { txt.append(if bad_num == 1 { "usage_usec abc\n" } else { "usage_usec 500\n" }); }
+                        if dup == 1 { txt.append("nr_periods 10\n"); }
+                        txt.append("nr_periods 10\n");
+                        txt.append(if over_t == 1 { "nr_throttled 11\n" } else { "nr_throttled 3\n" });
+                        if extra == 1 { txt.append("custom_metric 42\n"); }
+                        var cg = container_stats::CgroupV2Stats { usage_usec: 77, .. };
+                        let ok = container_stats::parse_cgroupv2_cpu_stat(txt[..], cg);
+                        let want = has_u == 1 && dup == 0 && over_t == 0 && bad_num == 0;
+                        let post = if ok { cg.usage_usec == 500 && cg.nr_throttled == 3 } else { cg.usage_usec == 77 };
+                        law(index, want, ok, post); index += 1;
+                    }
+                }
+            }
+        }
+    }
+    // 1338..1369 (32): mem + pids + pressure pct
+    for mem_unlim in 2 {
+        for over_mem in 2 {
+            for bad_mem in 2 {
+                for pid_unlim in 2 {
+                    for bad_pid in 2 {
+                        var cg = container_stats::CgroupV2Stats { mem_current: 9, .. };
+                        let cur_m = if bad_mem == 1 { "nope" } else if over_mem == 1 { "1500" } else { "500" };
+                        let max_m = if mem_unlim == 1 { "max" } else { "1000" };
+                        let ok1 = container_stats::parse_cgroupv2_mem(cur_m, max_m, "anon 200\nfile 100\n", cg);
+                        let ok2 = ok1 && container_stats::parse_cgroupv2_pids(if bad_pid == 1 { "-1" } else { "8" }, if pid_unlim == 1 { "max" } else { "64" }, cg);
+                        let want = bad_mem == 0 && bad_pid == 0;
+                        let pct = container_stats::mem_pressure_pct(cg);
+                        let want_pct = if mem_unlim == 1 { -1 } else if over_mem == 1 { 100 } else { 50 };
+                        let post = if ok2 { pct == want_pct && cg.pids_unlimited == (pid_unlim == 1) } else { !ok2 };
+                        law(index, want, ok2, post); index += 1;
+                    }
+                }
+            }
+        }
     }
 }

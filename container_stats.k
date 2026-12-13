@@ -260,3 +260,133 @@ fn fetch_sandbox(socket: const u8[:], sandbox: const u8[:], ids: const u8[:][:],
     if rc != 0 || status != 0 { return 6; }
     return read_sandbox(reply, sandbox, ids, out, rows);
 }
+
+// ---- google/cadvisor/lib Linux cgroup v2 stat parsers ----
+
+struct CgroupV2Stats {
+    usage_usec: u64 = 0,
+    user_usec: u64 = 0,
+    system_usec: u64 = 0,
+    nr_periods: u64 = 0,
+    nr_throttled: u64 = 0,
+    throttled_usec: u64 = 0,
+    mem_current: u64 = 0,
+    mem_max: u64 = 0,
+    mem_unlimited: bool = false,
+    mem_anon: u64 = 0,
+    mem_file: u64 = 0,
+    pids_current: u64 = 0,
+    pids_max: u64 = 0,
+    pids_unlimited: bool = false,
+}
+
+fn parse_u64_dec(s: const u8[:], out: u64&) -> bool {
+    if s.len == 0 || s.len > 20 { return false; }
+    var v: u64 = 0;
+    for c in s {
+        if c < '0' || c > '9' { return false; }
+        let d = (c - '0') as u64;
+        if v > 1844674407370955161 || (v == 1844674407370955161 && d > 5) { return false; }
+        v = v * 10 + d;
+    }
+    out = v;
+    return true;
+}
+
+fn trim_nl(s: const u8[:]) -> const u8[:] {
+    var end = s.len;
+    while end > 0 && (s[end - 1] == '\n' || s[end - 1] == '\r' || s[end - 1] == ' ') { end -= 1; }
+    var start: i64 = 0;
+    while start < end && s[start] == ' ' { start += 1; }
+    return s[start..end];
+}
+
+fn parse_cgroupv2_cpu_stat(text: const u8[:], out: CgroupV2Stats&) -> bool {
+    if text.len == 0 || text.len > 16384 || contains(text, 0) { return false; }
+    var tmp = out;
+    var has_usage = false;
+    var seen_mask: u64 = 0;
+    for line in split(text, 10) {
+        let ln = trim_nl(line);
+        if ln.len == 0 { continue; }
+        let k, vstr, ok = split_once(ln, ' ');
+        if !ok || k.len == 0 { return false; }
+        var v: u64 = 0;
+        if !parse_u64_dec(trim_nl(vstr), v) { return false; }
+        var bit: u64 = 0;
+        if k == "usage_usec" { bit = 1; tmp.usage_usec = v; has_usage = true; }
+        else if k == "user_usec" { bit = 2; tmp.user_usec = v; }
+        else if k == "system_usec" { bit = 4; tmp.system_usec = v; }
+        else if k == "nr_periods" { bit = 8; tmp.nr_periods = v; }
+        else if k == "nr_throttled" { bit = 16; tmp.nr_throttled = v; }
+        else if k == "throttled_usec" { bit = 32; tmp.throttled_usec = v; }
+        if bit != 0 {
+            if (seen_mask & bit) != 0 { return false; }
+            seen_mask |= bit;
+        }
+    }
+    if !has_usage || tmp.nr_throttled > tmp.nr_periods { return false; }
+    out = tmp;
+    return true;
+}
+
+fn parse_cgroupv2_mem(current_txt: const u8[:], max_txt: const u8[:], stat_txt: const u8[:], out: CgroupV2Stats&) -> bool {
+    var tmp = out;
+    var cur: u64 = 0;
+    if !parse_u64_dec(trim_nl(current_txt), cur) { return false; }
+    tmp.mem_current = cur;
+    let mt = trim_nl(max_txt);
+    if mt == "max" {
+        tmp.mem_unlimited = true;
+        tmp.mem_max = 0;
+    } else {
+        var mx: u64 = 0;
+        if !parse_u64_dec(mt, mx) { return false; }
+        tmp.mem_unlimited = false;
+        tmp.mem_max = mx;
+    }
+    var seen_mask: u64 = 0;
+    for line in split(stat_txt, 10) {
+        let ln = trim_nl(line);
+        if ln.len == 0 { continue; }
+        let k, vstr, ok = split_once(ln, ' ');
+        if !ok { return false; }
+        var v: u64 = 0;
+        if !parse_u64_dec(trim_nl(vstr), v) { return false; }
+        if k == "anon" {
+            if (seen_mask & 1) != 0 { return false; }
+            seen_mask |= 1; tmp.mem_anon = v;
+        } else if k == "file" {
+            if (seen_mask & 2) != 0 { return false; }
+            seen_mask |= 2; tmp.mem_file = v;
+        }
+    }
+    out = tmp;
+    return true;
+}
+
+fn parse_cgroupv2_pids(current_txt: const u8[:], max_txt: const u8[:], out: CgroupV2Stats&) -> bool {
+    var tmp = out;
+    var cur: u64 = 0;
+    if !parse_u64_dec(trim_nl(current_txt), cur) { return false; }
+    tmp.pids_current = cur;
+    let mt = trim_nl(max_txt);
+    if mt == "max" {
+        tmp.pids_unlimited = true;
+        tmp.pids_max = 0;
+    } else {
+        var mx: u64 = 0;
+        if !parse_u64_dec(mt, mx) { return false; }
+        tmp.pids_unlimited = false;
+        tmp.pids_max = mx;
+    }
+    out = tmp;
+    return true;
+}
+
+fn mem_pressure_pct(s: const CgroupV2Stats&) -> i64 {
+    if s.mem_unlimited || s.mem_max == 0 { return -1; }
+    if s.mem_current >= s.mem_max { return 100; }
+    let pct = (s.mem_current * 100) / s.mem_max;
+    return pct as i64;
+}
