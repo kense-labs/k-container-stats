@@ -1,10 +1,21 @@
 package {
     name = "container_stats"
-    version = "0.1.0"
+    version = "0.2.0"
     license = "MIT"
+    edition = "2026"
+    description = "K0975 K 容器资源统计 (开发与运维 / 容器与镜像)"
 }
+toolchain { version = ">=0.8.5" }
 dependencies {}
 dev_dependencies {}
 build { entry = "container_stats.k" output = "build" }
 test { directory = "tests" }
 verification { directory = "verification" }
+tasks {
+    fmt = "k format ."
+    check = "k check --locked"
+    test = "k test --offline --locked"
+    verify = "k verify"
+    build = "k build --offline --locked"
+    ci = ["k audit", "k check --locked", "k test --offline --locked", "k verify", "k build --offline --locked", "k publish --dry-run"]
+}
