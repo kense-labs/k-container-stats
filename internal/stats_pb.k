@@ -5,7 +5,7 @@ fn protobuf_diagnostic(rc: i64) -> const u8[:] { if rc == 0 { return "ok"; } if 
 fn read_uint(s: const u8[:], p: i64&, v: u64&) -> i64 {
     v = 0;
     for i in 10 {
-        if p == s.len { return 1; } let c = s[p]; if i == 9 && c > 1 { return 2; } p += 1;
+        if p == s.len { return 1; } let c = s[p]; if i == 9 && c > 1 { break; } p += 1;
         v |= ((c & 127) as u64) << (7 * i); if c < 128 { return 0; }
     }
     return 2;
