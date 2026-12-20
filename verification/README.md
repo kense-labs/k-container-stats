@@ -1,6 +1,6 @@
 # 有限域契约验证
 
-- 实现提交 `aec747505bd6540c8961e1200c93d67cfb7237f4`，工具 `k v0.4.1-65-gaa152f5 (runtime ad0b647c1a57)`
+- 实现提交 `aec747505bd6540c8961e1200c93d67cfb7237f4`，工具 `k v0.8.5 (runtime 05df1a2ae2ee)`
 - [端到端程序](../tests/e2e.k) 通过。验证范围为解码 CRI v1 容器与 Pod 沙箱统计 protobuf 并计算 CPU 差值，并新增面向 google/cadvisor/lib 的 Linux cgroup v2 cpu.stat、memory.current/max/stat 与 pids 解析及内存压力百分比计算。
 - [独立判据及枚举](model.k) 生成 1370 个观察值，期望为真的有 125 个，为假的有 1245 个。
 - 输入边界为保留原 1306 项 CRI 容器与沙箱统计判据，新增 32 项 cgroup v2 cpu.stat 节流一致性判据及 32 项内存/进程数与压力百分比判据，共 1370 项。
