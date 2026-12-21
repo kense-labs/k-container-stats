@@ -85,14 +85,14 @@ fn headers(s: const u8[:], request: bool, trailers: bool, path: const u8[:], sta
     if trailers { return code >= 0; }
     return http && mime;
 }
-fn frame(out: u8[>..]&, kind: u8, flags: u8, stream: u8, payload: const u8[:]) {
+inline fn frame(out: u8[>..]&, kind: u8, flags: u8, stream: u8, payload: const u8[:]) {
     out.push(0); out.push((payload.len >> 8) as u8); out.push((payload.len & 255) as u8);
     out.push(kind); out.push(flags); out.append("\0\0\0"); out.push(stream); out.append(payload);
 }
-fn deadline(ms: i64) -> i64 {
+inline fn deadline(ms: i64) -> i64 {
     if ms < 1 || ms > 60000 { return 0; } return clock_ns() + ms * 1000000;
 }
-fn timed(fd: i64, until: i64) -> bool {
+inline fn timed(fd: i64, until: i64) -> bool {
     let left = until - clock_ns(); if left <= 0 || left > 60000000000 { return false; }
     let ms = ((left + 999999) / 1000000) as i32;
     return net::set_timeout(fd, ms, ms);

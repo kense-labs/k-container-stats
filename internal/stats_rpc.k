@@ -3,7 +3,7 @@ import std;
 import .stats_h2;
 import net;
 struct Call { phase: i64 = 0, limit: i64 = 0, status: i64 = -1 }
-fn grpc_diagnostic(rc: i64) -> const u8[:] {
+inline fn grpc_diagnostic(rc: i64) -> const u8[:] {
     if rc == 7 { return "socket closed or timed out"; } if rc == 8 { return "unsupported or malformed HTTP/2 stream"; } if rc == 0 { return "ok"; } if rc == 1 { return "invalid service path or limit"; } if rc == 2 { return "call inactive or already used"; } if rc == 3 { return "message exceeds limit"; } if rc == 4 { return "expected one uncompressed message"; } if rc == 5 { return "invalid grpc-status"; } return "remote error";
 }
 fn valid_path(path: const u8[:]) -> bool {
@@ -19,7 +19,7 @@ fn valid_path(path: const u8[:]) -> bool {
     }
     return method && !begin;
 }
-fn cancel(call: Call&) -> bool {
+inline fn cancel(call: Call&) -> bool {
     if call.phase != 1 { return false; } call.phase = 3; call.status = 1; return true;
 }
 fn encode(msg: const u8[:], limit: i64, out: u8[>..]&) -> i64 {

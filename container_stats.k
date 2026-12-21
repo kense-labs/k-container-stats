@@ -6,12 +6,12 @@ struct Counter { present: bool = false, value: u64 = 0 }
 struct Usage { time: i64 = 0, values: Counter[8] = [Counter { .. }; 8] }
 struct Sample { id: u8[..256] = "", cpu: Usage = Usage { .. }, memory: Usage = Usage { .. }, writable: Usage = Usage { .. }, swap: Usage = Usage { .. } }
 struct Delta { elapsed: i64 = 0, cpu_ns: u64 = 0, reset: bool = false }
-fn stats_diagnostic(rc: i64) -> const u8[:] {
+inline fn stats_diagnostic(rc: i64) -> const u8[:] {
     if rc == 6 { return "runtime RPC failed"; } if rc == 7 { return "missing or unexpected container"; }
     if rc == 0 { return "ok"; } if rc == 1 { return "invalid protobuf"; } if rc == 2 { return "container mismatch"; }
     if rc == 3 { return "invalid sampling time"; } if rc == 4 { return "missing counter"; } return "invalid sample size";
 }
-fn fields(s: const u8[:], out: stats_pb::Field[>..]&) -> bool {
+inline fn fields(s: const u8[:], out: stats_pb::Field[>..]&) -> bool {
     var p = 0; return stats_pb::parse_message(s, 0, out, p) == 0;
 }
 // UInt64Value may be present with an empty message for zero.
@@ -130,7 +130,7 @@ fn read_list(raw: const u8[:], ids: const u8[:][:], out: Sample[>..]&) -> i64 {
     if count != ids.len { return 7; }
     out.clear(); out.append(staged); return 0;
 }
-fn field(out: u8[>..]&, tag: u8, text: const u8[:]) {
+inline fn field(out: u8[>..]&, tag: u8, text: const u8[:]) {
     out.push(tag); stats_pb::put(out, text.len as u64); out.append(text);
 }
 fn fetch(socket: const u8[:], id: const u8[:], ms: i64, out: Sample&) -> i64 {
@@ -178,7 +178,7 @@ fn decode_link(raw: const u8[:], out: Link&) -> bool {
     if name.len == 0 { return false; }
     out = Link { name, values[2], values[3], values[4], values[5] }; return true;
 }
-fn same_counter(a: Counter, b: Counter) -> bool { return a.present == b.present && a.value == b.value; }
+inline fn same_counter(a: Counter, b: Counter) -> bool { return a.present == b.present && a.value == b.value; }
 fn decode_network(raw: const u8[:], out: Network&) -> i64 {
     var items: stats_pb::Field[>..] = []; if !fields(raw, items) { return 1; }
     var next = Network { .. };
@@ -384,7 +384,7 @@ fn parse_cgroupv2_pids(current_txt: const u8[:], max_txt: const u8[:], out: Cgro
     return true;
 }
 
-fn mem_pressure_pct(s: const CgroupV2Stats&) -> i64 {
+inline fn mem_pressure_pct(s: const CgroupV2Stats&) -> i64 {
     if s.mem_unlimited || s.mem_max == 0 { return -1; }
     if s.mem_current >= s.mem_max { return 100; }
     let pct = (s.mem_current * 100) / s.mem_max;

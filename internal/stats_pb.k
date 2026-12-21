@@ -1,14 +1,14 @@
 namespace stats_pb;
 import std;
 struct Field { number: i64, wire: i64, start: i64, payload: i64, stop: i64, bits: u64, depth: i64 }
-fn protobuf_diagnostic(rc: i64) -> const u8[:] { if rc == 0 { return "ok"; } if rc == 1 { return "short read"; } if rc == 2 { return "varint overflow"; } if rc == 3 { return "invalid tag"; } if rc == 4 { return "group mismatch"; } return "group depth exceeded"; }
+inline fn protobuf_diagnostic(rc: i64) -> const u8[:] { if rc == 0 { return "ok"; } if rc == 1 { return "short read"; } if rc == 2 { return "varint overflow"; } if rc == 3 { return "invalid tag"; } if rc == 4 { return "group mismatch"; } return "group depth exceeded"; }
 fn read_uint(s: const u8[:], p: i64&, v: u64&) -> i64 {
-    v = 0;
+    v = 0; var at = p; let n = s.len;
     for i in 10 {
-        if p == s.len { return 1; } let c = s[p]; if i == 9 && c > 1 { break; } p += 1;
-        v |= ((c & 127) as u64) << (7 * i); if c < 128 { return 0; }
+        if at < 0 || at >= n { p = at; return 1; } let c = s[at]; if i == 9 && c > 1 { break; } at += 1;
+        v |= ((c & 127) as u64) << (7 * i); if c < 128 { p = at; return 0; }
     }
-    return 2;
+    p = at; return 2;
 }
 fn parse_message(s: const u8[:], limit: i64, out: Field[>..]&, p: i64&) -> i64 {
     var groups: i64[>..] = []; var fields: Field[>..] = []; p = 0;
@@ -31,7 +31,7 @@ fn parse_message(s: const u8[:], limit: i64, out: Field[>..]&, p: i64&) -> i64 {
     }
     if groups.len != 0 { return 4; } out.append(fields); return 0;
 }
-fn put(out: u8[>..]&, value: u64) { var v = value; while v >= 128 { out.push(((v & 127) | 128) as u8); v >>= 7; } out.push(v as u8); }
+inline fn put(out: u8[>..]&, value: u64) { var v = value; while v >= 128 { out.push(((v & 127) | 128) as u8); v >>= 7; } out.push(v as u8); }
 fn encode_message(src: const u8[:], fields: const Field[:], out: u8[>..]&) -> bool {
     var buf = str(""); var groups: i64[>..] = [];
     for f in fields {
